@@ -31,9 +31,32 @@ accuracy will become meaningful once those weights have been trained and evaluat
    jupyter lab notebooks/UnderstandingDataset.ipynb
    ```
 
-   The notebook inspects the data and counts examples per model, then traces
+   The notebook inspects the data, counts examples per model, and splits the
+   labeled responses by prompt. It then traces
    `Hello, world!` through a two-layer encoder and prints a score for each model
-   in the labeled CSV. The package example below also runs without competition data.
+   in the training partition. The package example below also runs without competition data.
+
+## Prepare the training, validation, and local test partitions
+
+1. Pass the labeled CSV's `prompt_id` column to `assign_prompt_splits` in
+   `src/name_that_llm/dataset.py`. It shuffles the sorted unique prompts with
+   seed 42, reserves 10% each for validation and local testing, and assigns the
+   remaining prompts to training. Every response to a given prompt receives
+   the same split. Reordering the CSV rows preserves prompt membership.
+2. Select rows using the returned `split` series. The notebook creates
+   `training_rows`, `validation_rows`, and `local_test_rows` in memory.
+   The competition `test.csv` stays separate for final predictions.
+3. Build the vocabulary from `training_rows["text"]`. Reuse it to encode
+   held-out text so new tokens map to `<UNK>`. Sort the training model names
+   once and use that order for both target IDs and classifier scores.
+
+With the supplied labeled CSV and seed 42, the partitions are:
+
+| Partition | Prompts | Responses | Model labels |
+| --- | ---: | ---: | ---: |
+| Training | 120 | 2,159 | 18 |
+| Validation | 15 | 270 | 18 |
+| Local test | 15 | 270 | 18 |
 
 ## How a paragraph gets a score
 
@@ -104,13 +127,9 @@ tests/                Automated checks
 
 ## Next steps for training
 
-1. Split the labeled rows into training, validation, and local test partitions.
-   Keep every `prompt_id` in one partition so responses to the same prompt stay together.
-2. Build the vocabulary and label mapping from the training partition. Reuse
-   them for validation, local testing, and competition predictions.
-3. Implement the training loss, gradients, and parameter updates. The current
+1. Implement the training loss, gradients, and parameter updates. The current
    encoder processes individual unpadded sequences. Padded batches would also
    need masking in attention and pooling.
-4. Select the model using validation results, evaluate on the held-out local
+2. Select the model using validation results, evaluate on the held-out local
    test partition, then predict labels for the separate competition `test.csv`.
    Match the IDs and schema in `sample_submission.parquet` when exporting.
