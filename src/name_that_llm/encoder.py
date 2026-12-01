@@ -5,11 +5,21 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .attention import multi_head_attention
-from .feed_forward import feed_forward
+from .feed_forward import _feed_forward_with_hidden
 from .normalization import layer_norm
 from .residual import residual_add
 
 Matrix = list[list[float]]
+
+
+@dataclass
+class _LayerActivations:
+    inputs: Matrix
+    attention_weights: list[Matrix]
+    attention_residual: Matrix
+    hidden: Matrix
+    relu: Matrix
+    ff_residual: Matrix
 
 
 @dataclass
@@ -65,17 +75,25 @@ class EncoderLayer:
 
     def forward(self, X: Matrix) -> tuple[Matrix, list[Matrix]]:
         """Return contextual token vectors and one attention matrix per head."""
+        output, cache = self._forward_with_cache(X)
+        return output, cache.attention_weights
+
+    def _forward_with_cache(self, X: Matrix) -> tuple[Matrix, _LayerActivations]:
         attended, weights = multi_head_attention(
             X, self.W_Q_heads, self.W_K_heads, self.W_V_heads, self.W_O
         )
+        attention_residual = residual_add(X, attended)
         hidden = layer_norm(
-            residual_add(X, attended), self.attention_gamma, self.attention_beta
+            attention_residual, self.attention_gamma, self.attention_beta
         )
-        transformed = feed_forward(hidden, self.W_1, self.b_1, self.W_2, self.b_2)
-        output = layer_norm(
-            residual_add(hidden, transformed), self.ff_gamma, self.ff_beta
+        transformed, relu = _feed_forward_with_hidden(
+            hidden, self.W_1, self.b_1, self.W_2, self.b_2
         )
-        return output, weights
+        ff_residual = residual_add(hidden, transformed)
+        output = layer_norm(ff_residual, self.ff_gamma, self.ff_beta)
+        return output, _LayerActivations(
+            X, weights, attention_residual, hidden, relu, ff_residual
+        )
 
 
 def encoder_stack(
