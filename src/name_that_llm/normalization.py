@@ -2,12 +2,21 @@
 
 import math
 
+DEFAULT_EPSILON = 1e-5
+
+
+def _standardize(row, epsilon):
+    mean = sum(row) / len(row)
+    variance = sum((value - mean) ** 2 for value in row) / len(row)
+    denominator = math.sqrt(variance + epsilon)
+    return [(value - mean) / denominator for value in row], denominator
+
 
 def layer_norm(
     X: list[list[float]],
     gamma: list[float],
     beta: list[float],
-    epsilon: float = 1e-5,
+    epsilon: float = DEFAULT_EPSILON,
 ) -> list[list[float]]:
     """Normalize each token across its features, then apply scale and shift.
 
@@ -27,12 +36,7 @@ def layer_norm(
 
     output = []
     for row in X:
-        mean = sum(row) / d_model
-        variance = sum((value - mean) ** 2 for value in row) / d_model
-        denominator = math.sqrt(variance + epsilon)
-
-        output.append(
-            [gamma[j] * (row[j] - mean) / denominator + beta[j] for j in range(d_model)]
-        )
+        normalized, _ = _standardize(row, epsilon)
+        output.append([gamma[j] * normalized[j] + beta[j] for j in range(d_model)])
 
     return output

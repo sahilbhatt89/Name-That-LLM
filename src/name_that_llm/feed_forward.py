@@ -16,6 +16,12 @@ def feed_forward(
     token positions. Initialize them once and reuse them for every input.
     This function performs the forward pass only; it does not train parameters.
     """
+    output, _ = _feed_forward_with_hidden(X, W_1, b_1, W_2, b_2)
+    return output
+
+
+def _feed_forward_with_hidden(X, W_1, b_1, W_2, b_2):
+    """Also return the ReLU activations needed for backpropagation."""
     d_model = len(b_2)
     d_ff = len(b_1)
     if d_model == 0 or d_ff == 0:
@@ -28,6 +34,7 @@ def feed_forward(
         raise ValueError("Each input row must have d_model features")
 
     output = []
+    activations = []
     for row in X:
         # Expand the features, add bias, and apply ReLU.
         hidden = [
@@ -35,6 +42,7 @@ def feed_forward(
             for j in range(d_ff)
         ]
 
+        activations.append(hidden)
         # Project back to d_model. There is no activation after this projection.
         output.append(
             [
@@ -43,4 +51,4 @@ def feed_forward(
             ]
         )
 
-    return output
+    return output, activations
