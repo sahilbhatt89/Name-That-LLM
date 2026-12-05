@@ -2,9 +2,9 @@
 
 Given a paragraph of text, which LLM wrote it? This project builds the Transformer
 encoder from *Attention Is All You Need* in plain Python and uses its output for multiclass text attribution.
-The current forward pass produces one raw score per candidate model. The
-encoder and classification head use randomly initialized weights. Attribution
-accuracy will become meaningful once those weights have been trained and evaluated.
+The forward pass produces one raw score per candidate model. The training step
+uses the known author label to update the token embeddings, encoder, and
+classification head. Held-out attribution accuracy remains to be evaluated.
 
 ## Set up and run the walkthrough
 
@@ -34,7 +34,9 @@ accuracy will become meaningful once those weights have been trained and evaluat
    The notebook inspects the data, counts examples per model, and splits the
    labeled responses by prompt. It then traces
    `Hello, world!` through a two-layer encoder and prints a score for each model
-   in the training partition. The package example below also runs without competition data.
+   in the training partition. The final cell trains a copy of those parameters
+   for two epochs on the training rows, using up to 32 tokens per response.
+   The package example below also runs without competition data.
 
 ## Prepare the training, validation, and local test partitions
 
@@ -105,6 +107,27 @@ print(scores)
 print("Highest-scoring label (untrained):", max(scores, key=scores.get))
 ```
 
+## Train on a labeled paragraph
+
+Continue the example above with the first training paragraph and its example
+label. One call to `train_step` computes cross-entropy, backpropagates through
+both encoder layers, and applies an SGD update in place. It returns the loss
+from the forward pass that produced the gradients.
+
+```python
+from name_that_llm.training import cross_entropy, score_tokens, train_step
+
+ids = encode(training_texts[0], vocab)
+target = "model-a"
+before = train_step(ids, target, embeddings, layers, head, learning_rate=0.01)
+after = cross_entropy(score_tokens(ids, embeddings, layers, head), target)
+print(f"Training example loss: {before:.4f} -> {after:.4f}")
+```
+
+In the notebook, each epoch visits every training response once in shuffled
+order. The 32-token limit keeps attention affordable in plain Python. Use the
+same token limit when scoring text with the notebook's trained parameters.
+
 ## Verify the implementation
 
 ```sh
@@ -125,11 +148,8 @@ src/name_that_llm/    Reusable components
 tests/                Automated checks
 ```
 
-## Next steps for training
+## Next stage
 
-1. Implement the training loss, gradients, and parameter updates. The current
-   encoder processes individual unpadded sequences. Padded batches would also
-   need masking in attention and pooling.
-2. Select the model using validation results, evaluate on the held-out local
-   test partition, then predict labels for the separate competition `test.csv`.
-   Match the IDs and schema in `sample_submission.parquet` when exporting.
+Select the model using validation results, evaluate on the held-out local test
+partition, then predict labels for the separate competition `test.csv`. Match
+the IDs and schema in `sample_submission.parquet` when exporting.
