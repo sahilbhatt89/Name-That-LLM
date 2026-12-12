@@ -4,7 +4,8 @@ Given a paragraph of text, which LLM wrote it? This project builds the Transform
 encoder from *Attention Is All You Need* in plain Python and uses its output for multiclass text attribution.
 The forward pass produces one raw score per candidate model. The training step
 uses the known author label to update the token embeddings, encoder, and
-classification head. Held-out attribution accuracy remains to be evaluated.
+classification head. The walkthrough selects an epoch on validation prompts,
+measures attribution accuracy on held-out prompts, and exports competition predictions.
 
 ## Set up and run the walkthrough
 
@@ -34,8 +35,9 @@ classification head. Held-out attribution accuracy remains to be evaluated.
    The notebook inspects the data, counts examples per model, and splits the
    labeled responses by prompt. It then traces
    `Hello, world!` through a two-layer encoder and prints a score for each model
-   in the training partition. The final cell trains a copy of those parameters
-   for two epochs on the training rows, using up to 32 tokens per response.
+   in the training partition. The training loop fits a copy of those parameters
+   for two epochs, using up to 32 tokens per response. The final cells evaluate
+   the selected epoch and write `data/processed/submission.parquet`.
    The package example below also runs without competition data.
 
 ## Prepare the training, validation, and local test partitions
@@ -148,8 +150,11 @@ src/name_that_llm/    Reusable components
 tests/                Automated checks
 ```
 
-## Next stage
+## Evaluation and submission
 
-Select the model using validation results, evaluate on the held-out local test
-partition, then predict labels for the separate competition `test.csv`. Match
-the IDs and schema in `sample_submission.parquet` when exporting.
+After each epoch, the notebook measures mean cross-entropy and accuracy on the
+270 validation responses. It keeps the embeddings, encoder, and classifier from
+the epoch with the lowest validation cross-entropy, keeping the earlier epoch on a tie.
+It uses that snapshot once on the 270 local test responses, then assigns the
+highest-scoring model label to each competition response. The export aligns the
+labels by ID and preserves the sample Parquet schema and row order.
